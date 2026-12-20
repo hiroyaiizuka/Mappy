@@ -3,6 +3,7 @@ name: Quality checks
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -14,14 +15,53 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - if: github.event_name == 'pull_request'
+        run: node scripts/pr-media.mjs
       - run: npm run check
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: bash scripts/check-save.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: save-conflicts
+          path: artifacts/save-conflicts.*/*.log
       - uses: actions/upload-artifact@v4
         with:
           name: mappy-development-build
           path: dist/
+          if-no-files-found: error
+
+  map-save:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - run: xvfb-run -a dbus-run-session -- npm run harness:e2e:map-save
+        env:
+          MAPPY_CHECKED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: map-save
+          path: artifacts/map-save/
           if-no-files-found: error

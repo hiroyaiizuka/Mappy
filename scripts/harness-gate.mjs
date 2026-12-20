@@ -92,7 +92,7 @@ export function checkState(item) {
 }
 
 /** A JSON written by `finish` (case-runner.mjs) checked against the PR's head and the expected build. */
-function caseReasons(label, record, { head, build, sha256 }) {
+export function caseReasons(label, record, { head, build, sha256 }) {
   const reasons = [];
   const add = (verdict, message) => reasons.push({ verdict, message: `${label}: ${message}` });
   if (!record || typeof record !== 'object') { add('INCOMPLETE', 'not a case record'); return reasons; }
