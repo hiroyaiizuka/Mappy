@@ -77,6 +77,8 @@
     "harness:e2e:draft-own-write": "node scripts/e2e/draft-own-write.mjs",
     "harness:e2e:panzoom-frames": "node scripts/e2e/panzoom-frames.mjs",
     "harness:e2e:ribbon-new-map": "node scripts/e2e/ribbon-new-map.mjs",
+    "harness:e2e:map-save": "bash scripts/e2e/map-ci.sh",
+    "harness:save-conflicts": "vitest run tests/obsidian/save-race.test.mjs && bash scripts/check-save.sh",
     "harness:e2e:undo-draft": "node scripts/e2e/undo-draft.mjs",
     "harness:e2e:map-title-rename": "node scripts/e2e/map-title-rename.mjs",
     "harness:e2e:canvas-card": "node scripts/e2e/canvas-card.mjs",

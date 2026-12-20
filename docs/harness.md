@@ -12,6 +12,8 @@ AI エージェントと人間が同じ条件で開発・検証するため、�
 | lint | `npm run lint` | 製品ソースの公式 Obsidian 推奨ルール、型情報付き ESLint、JSON 構文 |
 | 型検査 | `npm run typecheck` | strict、未処理の戻り、添字の undefined、型不整合 |
 | 単体・DOM テスト | `npm test` | ハーネス検証器、Markdown と原文差分、保存・競合、配置・ズーム、操作 |
+| [保存競合](../.agents/skills/save-conflicts/SKILL.md) | `npm run harness:save-conflicts` | 編集と Undo の間の外部更新を TLC と実装テストで検査。週次は `maintain-formal-verification-skill` |
+| [保存と再表示](../.agents/skills/verify/SKILL.md) | Quality checks の map-save（GitHub ホストの Linux 限定） | コマンドとリボンで作ったマップの画面と Markdown の不一致。週次は `maintain-verification-skill` |
 | production bundle | `npm run build` | ブラウザ互換 CJS バンドル。Obsidian 提供 API は external |
 | 配布物 | `npm run package` | `dist/mappy/` の必要ファイルと元ビルドとの一致 |
 | Vault 初期準備 | `npm run harness:prepare` | `check` 後、生成専用 Vault に配布物・fixture を配置。既知の fixture を初期化する。有効プラグインは mappy と、すでに有効なら Excalidraw（M6 用）だけを残す |
