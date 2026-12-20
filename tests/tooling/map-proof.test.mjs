@@ -37,6 +37,20 @@ it('requires the entire saved note and the same reopened map', () => {
 
 const pair = '![before](https://example.org/a.png) ![after](https://example.org/b.png)';
 const movie = 'https://example.org/demo.mp4';
+it('accepts embedded relative images and excludes examples from both counts', () => {
+  const paths = ['src/ui/view.ts'];
+  const relative = '![before](./docs/a.png) ![after](docs/b.jpg)';
+  expect(mediaAdvice(paths, relative + ' ' + movie)).toEqual([]);
+  expect(mediaAdvice(paths, '<img src="a.png"> <img src="b.jpg">\n\n' + movie)).toEqual([]);
+  expect(mediaAdvice(paths, relative.replace('docs/b.jpg', 'docs/a.png'))).toContain('pair');
+  expect(mediaAdvice(paths, '[a](a.png) [b](b.png) ' + movie)).toContain('pair');
+});
+
+it.each(['`', '``', '```md\n', '~~~\n'])('ignores code delimited by %s', fence => {
+  const close = fence.length < 3 ? fence : '\n' + fence.slice(0, 3);
+  expect(mediaAdvice(['src/ui/view.ts'], fence + pair + ' ' + movie + close)).toEqual(['pair', 'motion']);
+});
+
 it('counts only identifiable still images for the before/after pair', () => {
   const paths = ['src/ui/view.ts'];
   for (const suffix of ['mp4', 'gif', 'webm', 'mov', 'unknown']) {

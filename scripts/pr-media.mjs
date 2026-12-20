@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { GFM, parser } from '@lezer/markdown';
 
 const warnings = {
   pair: 'UI の変更なら PR 本文に別々の変更前・変更後の画像を載せてください。',
@@ -14,16 +15,28 @@ export function mediaAdvice(paths, body) {
   if (!ui && !paths.includes('styles.css')) {
     return paths.some(path => path.startsWith('src/')) ? ['scope'] : [];
   }
-  const visible = body.replace(/<!--[\s\S]*?-->|[\x60]{3}[\s\S]*?[\x60]{3}/gu, '');
   const pictures = new Set();
   let motion = false;
   let unknown = false;
-  for (const match of visible.matchAll(/(!\[[^\]\n]*\]\(|<img\s+[^>\n]*?src=["'])?https:\/\/[^\s<>"')]+/giu)) {
-    const url = URL.parse(match[0].slice(match[1]?.length ?? 0));
-    if (url && /\.(gif|mp4|mov|webm)$/iu.test(url.pathname)) motion = true;
-    else if (match[1] && url && /\.(png|jpe?g)$/iu.test(url.pathname)) pictures.add(url.origin + url.pathname);
-    else if (match[1] || url?.pathname.includes('/user-attachments/assets/')) unknown = true;
+  function inspect(source, embedded) {
+    const url = URL.parse(source.replace(/^<|>$/gu, ''), 'https://repo.invalid/');
+    if (!url || url.protocol !== 'https:') unknown = true;
+    else if (/\.(gif|mp4|mov|webm)$/iu.test(url.pathname)) motion = true;
+    else if (embedded && /\.(png|jpe?g)$/iu.test(url.pathname)) pictures.add(url.origin + url.pathname);
+    else if (embedded || url.pathname.includes('/user-attachments/assets/')) unknown = true;
   }
+  parser.configure(GFM).parse(body).iterate({
+    enter(node) {
+      if (node.name === 'URL') {
+        inspect(body.slice(node.from, node.to), node.node.parent?.name === 'Image');
+      } else if (node.name === 'HTMLTag' || node.name === 'HTMLBlock') {
+        const html = body.slice(node.from, node.to).replace(/<!--[\s\S]*?-->|<(pre|code)\b[^>]*>[\s\S]*?<\/\1>/giu, '');
+        for (const [, tag, src] of html.matchAll(/<(img|video)\s+[^>]*?\bsrc=["']([^"']+)["']/giu)) {
+          inspect(src, tag.toLowerCase() === 'img');
+        }
+      }
+    },
+  });
   const notes = [];
   if (pictures.size < 2) notes.push('pair');
   if (ui && !motion) notes.push('motion');

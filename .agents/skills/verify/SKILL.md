@@ -41,7 +41,7 @@ pr-media.mjs は本文の表記から警告する。画像の中身や閲覧可�
 
 ## 週次保守
 
-Sync: f2644445fb49a0cf773e430fe7fb2f8db20f57dd
+Sync: 055ca91dc764f0b7a7039d2f0fa5eac9619298a2
 
 `maintain-verification-skill` で上記のコミットを sync に取り、次の差分を確認する。
 
