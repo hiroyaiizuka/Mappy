@@ -4,6 +4,22 @@ import { parse } from 'yaml';
 import { checkSnapshot, files, stages } from '../../scripts/e2e/map-proof.mjs';
 import { mediaAdvice } from '../../scripts/pr-media.mjs';
 
+it('waits when the vault is available before the workspace, without masking startup errors', () => {
+  // Run the browser predicate alone. Importing the case would start the CDP driver.
+  const script = readFileSync(new URL('../../scripts/e2e/map-save.mjs', import.meta.url), 'utf8');
+  const source = /await until\(\(\) => evaluate\(`([^`]*?layoutReady[^`]*)`/u.exec(script);
+  const ready = new Function('app', 'document', source[1]);
+  const page = { querySelectorAll: () => [] };
+  const app = { vault: {}, plugins: { plugins: {} } };
+  expect(ready(app, page)).toBeFalsy();
+  app.workspace = { layoutReady: false };
+  expect(ready(app, page)).toBeFalsy();
+  app.workspace.layoutReady = true;
+  expect(ready({ workspace: app.workspace }, page)).toBeFalsy();
+  expect(ready(app, page)).toBe(true);
+  expect(() => ready(app, { querySelectorAll() { throw Error('gone'); } })).toThrow('gone');
+});
+
 it('keeps the verification entry points and proof index reachable', () => {
   const root = new URL('../../.agents/skills/', import.meta.url);
   for (const name of ['verify', 'save-conflicts']) {

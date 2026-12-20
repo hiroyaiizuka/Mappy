@@ -36,7 +36,7 @@ async function launch() {
     const trust = [...document.querySelectorAll('.modal button')].find(button =>
       /^Trust author and enable plugins$/i.test(button.textContent.trim()));
     if (trust) trust.click();
-    return app.workspace.layoutReady && !trust;
+    return !!app.workspace?.layoutReady && !!app.plugins?.plugins && !trust;
   `), 20000, 'Workspace did not become ready');
   if (!await installedVersion(cdp)) await evaluate('await app.plugins.setEnable(true); return true;');
   await until(() => installedVersion(cdp), 15000, 'Mappy did not load');
