@@ -1,0 +1,46 @@
+name: Exit draft order
+
+on:
+  push:
+    paths:
+      - '.github/workflows/exit-draft-order.yml'
+      - '.agents/skills/exit-draft-order/**'
+      - 'scripts/exit-draft-order/**'
+      - 'src/ui/exit-draft*.ts'
+      - 'src/obsidian/exit-backup-store.ts'
+      - 'src/obsidian/document-store.ts'
+      - 'src/core/exit-*.ts'
+      - 'src/core/commands.ts'
+      - 'src/core/text-edits.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22.22.3'
+          package-manager-cache: false
+      - name: Replay interrupted saves on disk
+        run: bash scripts/exit-draft-order/run.sh replay
+      - uses: actions/setup-java@f2beeb24e141e01a676f977032f5a29d81c9e27e # v5.1.0
+        if: ${{ !cancelled() }}
+        with:
+          distribution: temurin
+          java-version: '21.0.8+9.0.LTS'
+      - name: Compare TLC and TLA-ts
+        if: ${{ !cancelled() }}
+        run: bash scripts/exit-draft-order/run.sh compare
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: exit-draft-order
+          path: artifacts/exit-draft-order/
+          if-no-files-found: error
