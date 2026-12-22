@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
+import { assertCoverage } from './coverage.mjs';
 
 const out = process.argv[2];
 assert(out && homedir() === process.env.HOME && homedir() === process.env.TEST_HOME);
@@ -45,6 +46,61 @@ const controls = {
     'if (file && now === draft.source) await store.applyOver(file, now, draft.edits); throw new Error(text.exitBackupPending);',
     'applyOver', 'restore', 'Once', 1],
 };
+
+// A violation name alone cannot distinguish an extra initial write from a replay.
+function assertControl(label, { events, writes, errors }, text) {
+  const initial = { pass: 0, before: source, disk: after };
+  const external = source.replace('A', 'X');
+  const wrote = text.exitWrittenWithBackup('B', path, text.cmdRescueDrafts);
+  const unconfirmed = text.exitWrittenUnconfirmed('B', path, text.cmdRescueDrafts);
+  const kept = reason => [text.exitDraftNotWritten('B', path), reason, text.exitKeptSource(text.cmdRescueDrafts)].join(' ');
+  const applied = kept(text.exitBackupAlreadyApplied);
+  const completed = ['prepare', 'process', 'applyOver', 'markApplied'];
+  const expected = {
+    twice: {
+      cut: 'finish', writes: [initial, { pass: 0, before: after, disk: after }],
+      steps: [['prepare', 'process', 'process', 'applyOver', 'markApplied'], [], []],
+      backup: 'applied', drafts: [false, false, false], notices: [[wrote], [], []],
+    },
+    overwrite: {
+      cut: 'finish', edit: { edit: 'new', before: source, disk: external },
+      writes: [{ pass: 0, before: external, disk: after }], steps: [completed, [], []],
+      backup: 'applied', drafts: [false, false, false], notices: [[wrote], [], []],
+    },
+    drop: {
+      cut: 'prepare', writes: [], steps: [['prepare'], [], []],
+      backup: 'prepared', drafts: [true, false, false], notices: [[], [], []],
+    },
+    retain: {
+      cut: 'finish', writes: [initial], steps: [completed, [], []],
+      backup: 'applied', drafts: [true, true, true], notices: [[wrote], [applied], [applied]],
+    },
+    replay: {
+      cut: 'applyOver', edit: { edit: 'restore', before: after, disk: source },
+      writes: [initial, { pass: 1, before: source, disk: after }],
+      steps: [['prepare', 'process', 'applyOver'], ['process', 'applyOver'], []],
+      backup: 'prepared', drafts: [true, true, true], notices: [[], [kept(text.exitBackupPending)], [unconfirmed]],
+    },
+  }[label];
+  assert.equal(errors[0], controls[label][5], 'control missed ' + controls[label][5]);
+  assert.deepEqual(writes, expected.writes, label + ' write sequence');
+  assert.deepEqual(events.map(e => e.pass ?? e), expected.edit ? [0, expected.edit, 1, 2] : [0, 1, 2]);
+  const passes = events.filter(e => 'pass' in e);
+  for (const entry of passes) {
+    const { pass, trace } = entry;
+    assert.equal(entry.reached, pass === 0 ? expected.cut : 'finish');
+    assert(trace.includes('load'));
+    assert.equal(trace.includes('survey'), !pass || expected.drafts[pass - 1]);
+    assert.deepEqual(trace.filter(step => completed.includes(step)), expected.steps[pass]);
+    assert.equal(entry.count, writes.filter(w => w.pass <= pass).length);
+    assert.equal(entry.disk, expected.writes.length ? after : source);
+    assert.deepEqual(entry.unchecked, []);
+    assert.deepEqual(entry.backups.map(b => b.state), [expected.backup]);
+    assert.equal(entry.backups[0].backup.note.before, source);
+    assert.deepEqual(entry.draft, expected.drafts[pass] ? [entry.backups[0].backup.draft] : null);
+    assert.deepEqual(entry.notices, expected.notices[pass]);
+  }
+}
 
 async function bundle(label) {
   const outfile = join(work, label + '.cjs');
@@ -252,7 +308,7 @@ for (const label of ['baseline', ...Object.keys(controls), 'restored']) {
     for (const scenario of selected) {
       try {
         const errors = await replay(file, scenario, rows);
-        if (control) assert.equal(errors[0], control[5], 'control missed ' + control[5]);
+        if (control) assertControl(label, rows.at(-1), require(file).t());
         else assert.deepEqual(errors, []);
         console.log(label, JSON.stringify(scenario), errors);
       } catch (error) {
@@ -260,6 +316,7 @@ for (const label of ['baseline', ...Object.keys(controls), 'restored']) {
         process.exitCode = 1;
       }
     }
+    if (!control) assertCoverage(rows);
   } catch (error) {
     console.error(label, error);
     process.exitCode = 1;

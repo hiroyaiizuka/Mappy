@@ -18,7 +18,7 @@ case "$1" in
     cp scripts/exit-draft-order/checker.lock "$work/package-lock.json"
     (
       cd "$work"
-      node -e 'console.log(JSON.stringify(require("./package-lock.json").packages[""]))' > package.json
+      node -e 'const root = require("./package-lock.json").packages[""]; require("node:fs").writeFileSync("package.json", JSON.stringify(root))'
       npm ci --ignore-scripts --no-audit --no-fund
       curl --fail --location --retry 2 --proto '=https' --output tla2tools.jar \
         https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar

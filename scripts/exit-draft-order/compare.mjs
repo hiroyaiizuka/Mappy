@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assertCoverage } from './coverage.mjs';
 
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 const [work, out] = process.argv.slice(2);
@@ -9,8 +10,9 @@ const read = file => readFileSync(file, 'utf8');
 const skill = '.agents/skills/exit-draft-order';
 const model = read(join(skill, 'ExitOrder.tla'));
 const config = read(join(skill, 'ExitOrder.cfg'));
-assert.match(config, /^CONSTANT Fault = "none"$/m);
-assert.match(config, /^INVARIANTS Once Preserve Recover Complete$/m);
+assert.deepEqual(config.trim().split(/\r?\n/), [
+  'INIT Init', 'NEXT Next', 'CONSTANT Fault = "none"', 'INVARIANTS Once Preserve Recover Complete',
+]);
 const engines = {
   tlc: ['java', '-XX:+UseParallelGC', '-Xmx256m', '-cp', join(work, 'tla2tools.jar'), 'tlc2.TLC'],
   ts: [process.execPath, join(work, 'node_modules/tla/dist/cli.js')],
@@ -29,8 +31,12 @@ function states(log) {
   const blocks = log.split(/^State \d+:.*$/m).slice(1);
   assert(blocks.length);
   return blocks.map(block => {
-    const entries = [...block.matchAll(/^\/\\ (\w+) = ("[A-Za-z]+"|TRUE|FALSE)$/gm)]
-      .map(([, key, value]) => [key, JSON.parse(value.startsWith('"') ? value : value.toLowerCase())]);
+    const entries = block.split('\n').filter(line => line.startsWith('/\\')).map(line => {
+      const match = /^\/\\ (\w+) = ("[A-Za-z]+"|TRUE|FALSE)$/.exec(line);
+      assert(match, 'unknown state field: ' + line);
+      const [, key, value] = match;
+      return [key, JSON.parse(value.startsWith('"') ? value : value.toLowerCase())];
+    });
     assert.deepEqual(entries.map(([key]) => key).sort(), fields, block);
     return Object.fromEntries(entries.sort());
   });
@@ -54,7 +60,10 @@ function run(engine, label, cfg, control) {
     assert.equal(result.status, 12, log);
     assert.deepEqual(errors, ['Error: Invariant ' + rule + ' is violated.', 'Error: The behavior up to this point is:']);
     const trace = states(log);
-    const steps = [...log.matchAll(/^State \d+: <(\w+)/gm)].map(match => match[1]);
+    const steps = [...log.matchAll(/^State (\d+): <(\w+)/gm)].map((match, index) => {
+      assert.equal(Number(match[1]), index + 1);
+      return match[2];
+    });
     assert.equal(steps.join(' '), path);
     assert.equal(trace.length, steps.length);
     assert.deepEqual(trace[0], initial);
@@ -62,8 +71,10 @@ function run(engine, label, cfg, control) {
   }
   assert.equal(result.status, 0, log);
   assert.deepEqual(errors, []);
+  assert.match(log, /^Finished computing initial states: 1 distinct state generated at /m);
   assert.match(log, /Model checking completed\. No error has been found\./);
-  assert.match(log, /^110 states generated, 82 distinct states found, 0 states left on queue\.$/m);
+  assert.deepEqual(log.split('\n').filter(line => /^\d+ states generated,/.test(line)),
+    ['110 states generated, 82 distinct states found, 0 states left on queue.']);
   const graph = states(read(join(dir, 'states.dump')));
   const canonical = graph.map(state => JSON.stringify(state)).sort();
   assert.equal(graph.length, 82);
@@ -93,7 +104,7 @@ function compare(label, cfg, control) {
 
 function matchReplay(label, terminal) {
   const rows = JSON.parse(read(join(out, label + '.json')));
-  assert.equal(rows.length, 30);
+  assertCoverage(rows);
   const observed = [];
   for (const { scenario, events, errors } of rows) {
     assert.deepEqual(errors, []);

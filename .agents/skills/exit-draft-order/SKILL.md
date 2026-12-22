@@ -20,6 +20,8 @@ Actions の Linux 限定。既存の Quality checks の check、save-conflicts�
 1. head.txt を対象 SHA と照合する。[replay](../../../scripts/exit-draft-order/replay.mjs) の baseline.json と restored.json は各30件。
    各件で pass 0, 1, 2 の reached、trace、notices、disk、count、backups、draft と writes の全履歴を見る。
    errors は空。未反映なら最後の rescue に原文と B が出る。故障版だけで下表の違反が必要。
+   [組み合わせの照合](../../../scripts/exit-draft-order/coverage.mjs) は初読前の2件も含め、生成器と別に定めた30通りを実行後と比較時の両方で確認する。
+   故障版は各回の到達点、書き込み前後の全文、控え、下書きと通知も照合する。twice は初回に A→B→B、replay は初回に A→B、手で A に戻した後の再開1回目に A→B となる。
 2. [compare](../../../scripts/exit-draft-order/compare.mjs) は [ExitOrder.tla](ExitOrder.tla) と [設定](ExitOrder.cfg) を
    版ごとに両エンジンへ同じ内容で渡す。graph は不変条件を外した全探索、checked は条件付きの判定。
    各結果を pstack の `/statechart` で読み、反例を最初の違反まで操作順にたどる。手元で探索しない。
